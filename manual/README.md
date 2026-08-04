@@ -13,6 +13,7 @@ For the automated pipeline, see [../automated/](../automated/).
 | `rclone` configured with `s3` remote | `~/.config/rclone/rclone.conf` |
 | AWS credentials | `~/.aws/credentials` |
 | PostgreSQL client (`psql`) | `sudo apt install postgresql-client` |
+| Database config file | `~/postgresql_details/oceanomics.cfg` — see automated/README.md §4 |
 | Asana token (optional, for notifications) | `~/asana_token.config` |
 
 Scripts 01–04 run on **amphitrite**. Script 05 runs on **Pawsey**.

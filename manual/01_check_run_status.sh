@@ -17,6 +17,15 @@ fi
 
 NAS_DIR="/data/revio/${RUN_ID}"
 SYNCED_LOG="$HOME/logs/revio_sync/synced_runs.txt"
+DB_CONFIG="$HOME/postgresql_details/oceanomics.cfg"
+
+if [[ ! -f "$DB_CONFIG" ]]; then
+    echo "ERROR: database config not found at $DB_CONFIG"
+    echo "See the README for setup instructions."
+    exit 1
+fi
+# shellcheck source=/dev/null
+source "$DB_CONFIG"
 
 echo "=== Run: $RUN_ID ==="
 echo ""
@@ -39,8 +48,8 @@ echo ""
 
 # Query database for expected barcodes
 echo "[DB] Querying OceanGenomes database for expected barcodes..."
-expected=$(PGPASSWORD=oceanomics psql -h 146.118.120.134 -p 5432 \
-    --user postgres -d oceanomics_genomes -At \
+expected=$(PGPASSWORD="$PG_PASS" psql -h "$PG_HOST" -p "$PG_PORT" \
+    --user "$PG_USER" -d "$PG_DB" -At \
     -c "SELECT p.barcode, s.og_id, s.cell_id
         FROM sequencing s
         JOIN pacbio_library p ON s.pacbio_library_tube_id = p.pacbio_library_tube_id

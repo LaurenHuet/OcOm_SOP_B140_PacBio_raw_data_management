@@ -23,8 +23,17 @@ SYNCED_LOG="$LOG_DIR/synced_runs.txt"
 ASANA_TOKEN_FILE="$HOME/asana_token.config"
 ASANA_WORKSPACE_GID="1103015454494961"
 ASANA_USER_GID="1203755755031589"
+DB_CONFIG="$HOME/postgresql_details/oceanomics.cfg"
 
 mkdir -p "$LOG_DIR"
+
+if [[ ! -f "$DB_CONFIG" ]]; then
+    echo "ERROR: database config not found at $DB_CONFIG"
+    echo "See the README for setup instructions."
+    exit 1
+fi
+# shellcheck source=/dev/null
+source "$DB_CONFIG"
 
 if [[ ! -d "$NAS_DIR" ]]; then
     echo "ERROR: $NAS_DIR not found on NAS"
