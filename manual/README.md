@@ -16,7 +16,7 @@ For the automated pipeline, see [../automated/](../automated/).
 | Database config file | `~/postgresql_details/oceanomics.cfg` — see automated/README.md §4 |
 | Asana token (optional, for notifications) | `~/asana_token.config` |
 
-Scripts 01–04 run on **amphitrite**. Script 05 runs on **Pawsey**.
+Scripts 01–04 run on **amphitrite**. The BAM staging and renaming step (§ below) runs on **Pawsey**.
 
 ---
 
@@ -126,19 +126,104 @@ bash 03_verify_backup.sh PACB_YYMMDD_XX
 ```
 
 
+---
+
+## Downstream: BAM staging, renaming, and pacbio-sra backup (Pawsey)
+
+Once a run is backed up to `s3:ocom-oceangenomes/pacbio/`, the BAM files still carry PacBio barcode names (e.g. `bc2082`). Before they can be used downstream, they need to be:
+
+1. **Renamed** — prepend the OG sample number to the filename: `bc2082.bam` → `OG2166_bc2082.bam`
+2. **Staged to scratch** on Pawsey for analysis
+3. **Backed up to `pacbio-sra/`** — organised by OG under `s3:ocom-oceangenomes/pacbio-sra/<OG>/hifi/`
+
+This is handled by the **`hifi_backup_yield`** repo at `/home/lhuet/hifi_backup_yield/` on amphitrite (clone to Pawsey to run).
+
+### What it does
+
+```
+s3:ocom-oceangenomes/pacbio/<RUN>/.../m84154_XXXXXX_s1.hifi_reads.bc2082.bam
+    ↓  get_yield.sh   — downloads reports.zip, parses barcodes.report.json → yield CSV
+    ↓  run.py         — looks up bc2082 → OG2166 in the yield CSV,
+                        submits one SLURM job per BAM:
+                          • copies to scratch: /scratch/pawsey0964/.../OG2166/hifi/OG2166_m84154_...bc2082.bam
+                          • backs up to S3:    s3:ocom-oceangenomes/pacbio-sra/OG2166/hifi/
+    ↓  push_yield.py  — runs after all copy jobs (SLURM afterok), loads yield into DB
+```
+
+Unassigned BAMs are staged only when a SMRT cell contains exactly one OG sample — multi-sample cells are skipped with a warning.
+
+### Steps to run on Pawsey
+
+**1. Set the run name in `config.py`:**
+
+```python
+RUN_NAME = "PACB_YYMMDD_XX"
+```
+
+Also update `ACCOUNT` and `EMAIL` if needed (defaults are `pawsey1348` / `lauren.huet@uwa.edu.au`).
+
+**2. Dry run first — check barcode → OG mappings and BAM paths without submitting:**
+
+```bash
+python3 run.py --dry-run
+```
+
+Review the output to confirm all expected barcodes have an OG mapping and the S3 paths look correct. Any barcode without a mapping will be listed as `SKIP`.
+
+**3. Submit for real:**
+
+```bash
+python3 run.py
+```
+
+This submits one SLURM job per BAM file, plus a final yield-push job that runs after all copies complete.
+
+**4. Monitor jobs:**
+
+```bash
+squeue -u $USER
+# check individual job logs
+ls /scratch/pawsey0964/lhuet/logs/
+```
+
+### Yield CSV
+
+`get_yield.sh` downloads the `reports.zip` from S3 and parses `barcodes.report.json` to produce a CSV at `yield/<RUN>_yield.csv` with columns:
+
+```
+SampleName, Barcode, BarcodeQuality, HiFiReads, HiFiReadLength, HiFiReadQuality, HiFiYield, PolymeraseReadLength
+```
+
+This CSV drives the barcode → OG renaming, and is also pushed to the `hifi_reads_qc` table in the OceanGenomes database.
+
+### Notes
+
+- Requires `rclone` on Pawsey: `module load rclone/1.68.1` (handled automatically inside SLURM jobs)
+- Requires the PostgreSQL config at `~/postgresql_details/oceanomics.cfg` (same as amphitrite setup)
+- Re-running is safe — DB upsert uses `ON CONFLICT ... DO UPDATE`
+- The yield push runs inside a Singularity container (`psycopg2:0.1.sif`) — no pip install needed
+
+---
+
 ## S3 bucket structure
 
 ```
 s3://ocom-oceangenomes/
-├── pacbio/
+├── pacbio/                              ← raw run data (backed up by this pipeline)
 │   ├── PACB_YYMMDD_XX/
-│   │   ├── backup_audit.txt        ← provenance file written by this pipeline
+│   │   ├── backup_audit.txt            ← provenance file written by this pipeline
 │   │   └── r84154_YYYYMMDD_HHMMSS/
 │   │       ├── 1_A01/
 │   │       │   └── hifi_reads/
+│   │       │       ├── *.hifi_reads.bc2082.bam
+│   │       │       └── *.hifi_reads.bc2082.bam.pbi
 │   │       └── ...
 │   └── ...
-└── pacbio-rna/
-    └── PACB_YYMMDD_XX/
-        └── ...
+├── pacbio-rna/                          ← Kinnex RNA runs (same structure)
+│   └── PACB_YYMMDD_XX/
+│       └── ...
+└── pacbio-sra/                          ← renamed by OG, staged via hifi_backup_yield
+    └── OG2166/
+        └── hifi/
+            └── OG2166_m84154_XXXXXX_s1.hifi_reads.bc2082.bam
 ```
