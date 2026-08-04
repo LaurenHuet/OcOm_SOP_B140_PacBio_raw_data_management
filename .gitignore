@@ -1,0 +1,5 @@
+# Never commit secrets or local state
+*.config
+*.token
+synced_runs.txt
+*.log

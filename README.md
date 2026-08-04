@@ -1,0 +1,144 @@
+# Revio Backup Automation
+
+Automated nightly backup of PacBio Revio sequencing runs from the NAS (`/data/revio`) to Acacia S3 at Pawsey.
+
+## Overview
+
+- Runs nightly at **2am** via cron on `amphitrite` (the Linux workstation the NAS is mounted to)
+- Detects completed runs by checking all expected barcodes against the OceanGenomes database
+- Routes WGS runs to `s3:oceanomics/OceanGenomes/pacbio/` and Kinnex RNA runs to `s3:oceanomics/OceanGenomes/pacbio-rna/`
+- Creates an Asana task on successful sync
+- Prevents re-uploading with a log of completed runs
+
+## Files
+
+| File | Purpose |
+|------|---------|
+| `sync_revio_to_acacia.sh` | Main backup script |
+| `~/logs/revio_sync/synced_runs.txt` | Tracks successfully synced runs (not in repo) |
+| `~/logs/revio_sync/cron.log` | Cron run summary log (not in repo) |
+| `~/asana_token.config` | Asana personal access token (not in repo, keep secret) |
+
+## Dependencies
+
+- `rclone` — configured with Acacia S3 credentials (Pawsey)
+- `psql` — PostgreSQL client for the OceanGenomes database
+- `curl` — for Asana API notifications
+
+## Setup
+
+### 1. rclone
+
+rclone is already configured on amphitrite. To verify:
+
+```bash
+rclone listremotes
+# should show: s3:
+```
+
+### 2. AWS credentials
+
+AWS credentials are stored in `~/.aws/credentials`. To update:
+
+```bash
+aws configure
+# or edit ~/.aws/credentials directly
+```
+
+Region: `ap-southeast-2`
+
+### 3. Asana token
+
+Store your Asana personal access token in `~/asana_token.config` (one line, no newline):
+
+```bash
+echo -n "your_token_here" > ~/asana_token.config
+chmod 600 ~/asana_token.config
+```
+
+To generate a token: Asana → Profile → My Settings → Apps → Personal Access Tokens
+
+### 4. OceanGenomes database
+
+The script queries the database to verify run completion. Connection details are in `~/CLAUDE.md`. No setup needed — the database is already accessible from amphitrite.
+
+### 5. Cron job
+
+The cron runs as the `lhuet` user. To view or edit:
+
+```bash
+crontab -e
+```
+
+The entry should be:
+
+```
+0 2 * * * /bin/bash /home/lhuet/sync_revio_to_acacia.sh >> /home/lhuet/logs/revio_sync/cron.log 2>&1
+```
+
+## How it works
+
+1. Checks that the NAS is mounted at `/media/oceangenomes` — exits safely if not
+2. Uses a lockfile (`/tmp/sync_revio.lock`) to prevent overlapping runs
+3. For each `PACB_*` directory on the NAS not already in `synced_runs.txt`:
+   - Queries the database for the expected barcodes for that run ID
+   - Checks that every barcode has a `.hifi_reads.bcXXXX.bam.pbi` file on the NAS
+   - If any barcodes are missing, skips the run (still in progress)
+   - Detects library type from `*.metadata.xml` (`masSeq` → Kinnex RNA)
+   - Runs `rclone sync` to the appropriate S3 path
+   - On success: adds the run to `synced_runs.txt` and creates an Asana task
+
+## Manual sync
+
+To manually trigger a sync (e.g. after fixing a problem run):
+
+```bash
+# Remove from synced log if previously marked complete
+sed -i '/^PACB_YYMMDD_XX$/d' ~/logs/revio_sync/synced_runs.txt
+
+# Run the script in background (survives logout)
+nohup bash ~/sync_revio_to_acacia.sh >> ~/logs/revio_sync/manual_run_$(date +%Y%m%d).log 2>&1 &
+echo "PID: $!"
+```
+
+## Monitoring
+
+```bash
+# Check what has been synced
+cat ~/logs/revio_sync/synced_runs.txt
+
+# Check cron history
+tail -50 ~/logs/revio_sync/cron.log
+
+# Check a specific run's rclone log
+cat ~/logs/revio_sync/sync_PACB_YYMMDD_XX.log
+
+# Compare NAS vs synced
+diff <(ls /data/revio/PACB_*/ -d | xargs -n1 basename | sort) \
+     <(sort ~/logs/revio_sync/synced_runs.txt)
+```
+
+## Troubleshooting
+
+**Cron running but nothing syncing**
+- Check `cron.log` — if you see `/media/oceangenomes is not mounted`, the NAS was down at 2am. The run will be picked up the next night automatically.
+- Check that the run ID exists in the OceanGenomes database (`sequencing` table).
+
+**Partial backup**
+- Remove the run from `synced_runs.txt` and re-run manually (see above).
+- The script will skip the run if not all barcodes are present on the NAS yet.
+
+**Asana notification failing**
+- Check `~/asana_token.config` exists and contains a valid token.
+- Test: `curl -H "Authorization: Bearer $(cat ~/asana_token.config)" https://app.asana.com/api/1.0/users/me`
+
+**Run not in database**
+- The script will log `not found in database, skipping` and skip the run.
+- Add the run to the OceanGenomes database (`sequencing` + `pacbio_library` tables) then re-run.
+
+## Handover notes
+
+- The NAS (`//130.95.189.2/oceangenomes`) is mounted at `/media/oceangenomes` and symlinked to `/data/revio`.
+- rclone uses the `s3` remote pointing to Acacia (Pawsey). Credentials are in `~/.aws/credentials` and `~/.config/rclone/rclone.conf`.
+- The Revio instrument runs SMRTLink software which transfers data to the NAS automatically after each SMRT cell completes. A full run (2 plates × 4 wells = 8 SMRT cells) typically takes 2–3 days.
+- Runs are named `PACB_YYMMDD_INITIALS` (e.g. `PACB_260414_AMD`).
