@@ -145,6 +145,25 @@ for run_dir in "$NAS_RUNS"/PACB_*/; do
             --log-level INFO; then
         echo "$run_name" >> "$SYNCED_LOG"
         echo "$(date): OK — $run_name synced successfully"
+
+        # Write audit file and upload it to S3 alongside the run data
+        local_audit="$LOG_DIR/backup_audit_${run_name}.txt"
+        [[ "$lib_type" == "rna" ]] && type_label="Kinnex RNA" || type_label="HiFi WGS"
+        {
+            echo "run:          $run_name"
+            echo "type:         $type_label"
+            echo "smrt_cells:   $pbi_count"
+            echo "source:       $run_dir"
+            echo "destination:  $acacia_dest"
+            echo "backed_up_at: $(date '+%Y-%m-%d %H:%M:%S %Z')"
+            echo "backed_up_by: $(hostname)"
+            echo "rclone:       $(rclone version --check 2>/dev/null | head -1 || rclone version | head -1)"
+            echo "checksum:     verified (rclone --checksum)"
+        } > "$local_audit"
+        rclone copyto "$local_audit" "$acacia_dest/backup_audit.txt" \
+            && echo "$(date): Audit file uploaded to $acacia_dest/backup_audit.txt" \
+            || echo "$(date): WARNING — audit file upload failed for $run_name"
+
         notify_asana "$run_name" "$lib_type" "$acacia_dest" "$pbi_count"
         (( synced++ )) || true
     else

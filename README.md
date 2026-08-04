@@ -17,6 +17,7 @@ Automated nightly backup of PacBio Revio sequencing runs from the NAS (`/data/re
 | `sync_revio_to_acacia.sh` | Main backup script |
 | `~/logs/revio_sync/synced_runs.txt` | Tracks successfully synced runs (not in repo) |
 | `~/logs/revio_sync/cron.log` | Cron run summary log (not in repo) |
+| `~/logs/revio_sync/backup_audit_PACB_*.txt` | Per-run audit files, also uploaded to S3 (not in repo) |
 | `~/asana_token.config` | Asana personal access token (not in repo, keep secret) |
 
 ## Dependencies
@@ -129,7 +130,7 @@ The entry should be:
    - If any barcodes are missing, skips the run (still in progress)
    - Detects library type from `*.metadata.xml` (`masSeq` → Kinnex RNA)
    - Runs `rclone sync` to the appropriate S3 path
-   - On success: adds the run to `synced_runs.txt` and creates an Asana task
+   - On success: writes a `backup_audit.txt` file and uploads it to the S3 run folder, adds the run to `synced_runs.txt`, and creates an Asana task
 
 ## Manual sync
 
@@ -142,6 +143,30 @@ sed -i '/^PACB_YYMMDD_XX$/d' ~/logs/revio_sync/synced_runs.txt
 # Run the script in background (survives logout)
 nohup bash ~/sync_revio_to_acacia.sh >> ~/logs/revio_sync/manual_run_$(date +%Y%m%d).log 2>&1 &
 echo "PID: $!"
+```
+
+## Audit file
+
+After every successful backup, a `backup_audit.txt` file is written and uploaded to the root of the run's S3 folder (e.g. `s3:ocom-oceangenomes/pacbio/PACB_260511_AMD/backup_audit.txt`). It records:
+
+```
+run:          PACB_260511_AMD
+type:         HiFi WGS
+smrt_cells:   8
+source:       /data/revio/PACB_260511_AMD/
+destination:  s3:ocom-oceangenomes/pacbio/PACB_260511_AMD
+backed_up_at: 2026-06-03 14:22:11 AWST
+backed_up_by: amphitrite
+rclone:       rclone v1.65.0
+checksum:     verified (rclone --checksum)
+```
+
+A copy is also kept locally at `~/logs/revio_sync/backup_audit_PACB_YYMMDD_XX.txt`.
+
+To check whether a run in S3 has an audit file:
+
+```bash
+rclone ls s3:ocom-oceangenomes/pacbio/PACB_YYMMDD_XX/backup_audit.txt
 ```
 
 ## Monitoring
