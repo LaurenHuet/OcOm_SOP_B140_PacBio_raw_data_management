@@ -18,7 +18,7 @@ fi
 trap 'rm -rf "$LOCKFILE"' EXIT
 
 NAS_RUNS="/data/revio"
-ACACIA_BASE="s3:oceanomics/OceanGenomes"
+ACACIA_BASE="s3:ocom-oceangenomes"
 LOG_DIR="$HOME/logs/revio_sync"
 SYNCED_LOG="$LOG_DIR/synced_runs.txt"
 ASANA_TOKEN_FILE="$HOME/asana_token.config"
