@@ -93,27 +93,6 @@ Use this to get a quick picture of backup status across all runs.
 
 ---
 
-### `05_download_run_pawsey.sh` — Download a run on Pawsey
-
-Run this on **Pawsey** (Setonix or an Acacia login node) to download a run from S3 for analysis.
-
-```bash
-bash 05_download_run_pawsey.sh PACB_YYMMDD_XX /path/to/destination
-```
-
-Example:
-```bash
-bash 05_download_run_pawsey.sh PACB_260511_AMD /scratch/pawsey0964/lhuet/revio
-```
-
-What it does:
-- Finds the run in S3 (checks both `pacbio/` and `pacbio-rna/`)
-- Prints the `backup_audit.txt` so you can confirm the data provenance before downloading
-- Downloads with checksum verification
-
-> Pawsey requires `rclone` to be configured with the same `s3` remote and AWS credentials. If rclone is not available, load it via module: `module load rclone`
-
----
 
 ## Common workflows
 
@@ -146,14 +125,6 @@ bash 02_sync_run.sh PACB_YYMMDD_XX
 bash 03_verify_backup.sh PACB_YYMMDD_XX
 ```
 
-### Downloading data on Pawsey for analysis
-
-```bash
-# On Pawsey
-bash 05_download_run_pawsey.sh PACB_260511_AMD /scratch/pawsey0964/$USER/revio
-```
-
----
 
 ## S3 bucket structure
 
