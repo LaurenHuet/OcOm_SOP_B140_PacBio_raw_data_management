@@ -6,7 +6,7 @@ Automated nightly backup of PacBio Revio sequencing runs from the NAS (`/data/re
 
 - Runs nightly at **2am** via cron on `amphitrite` (the Linux workstation the NAS is mounted to)
 - Detects completed runs by checking all expected barcodes against the OceanGenomes database
-- Routes WGS runs to `s3:oceanomics/OceanGenomes/pacbio/` and Kinnex RNA runs to `s3:oceanomics/OceanGenomes/pacbio-rna/`
+- Routes WGS runs to `s3:ocom-oceangenomes/pacbio/` and Kinnex RNA runs to `s3:ocom-oceangenomes/pacbio-rna/`
 - Creates an Asana task on successful sync
 - Prevents re-uploading with a log of completed runs
 
@@ -60,7 +60,50 @@ To generate a token: Asana → Profile → My Settings → Apps → Personal Acc
 
 ### 4. OceanGenomes database
 
-The script queries the database to verify run completion. Connection details are in `~/CLAUDE.md`. No setup needed — the database is already accessible from amphitrite.
+The script queries a PostgreSQL database to verify that a run is complete before backing it up. It does this by fetching the list of barcodes expected for a given run ID and checking that every one has a `.hifi_reads.bcXXXX.bam.pbi` index file on the NAS. If any barcodes are missing, the run is skipped until the next cron cycle.
+
+**Connection details:**
+
+| Parameter | Value |
+|-----------|-------|
+| Host | `146.118.120.134` |
+| Port | `5432` |
+| Database | `oceanomics_genomes` |
+| User | `postgres` |
+| Password | `oceanomics` |
+
+**Test the connection:**
+
+```bash
+PGPASSWORD=oceanomics psql -h 146.118.120.134 -p 5432 --user postgres -d oceanomics_genomes -c "\dt"
+```
+
+**Key tables used by the script:**
+
+- `sequencing` — one row per sample per run; links `run_id`, `og_id`, and `pacbio_library_tube_id`
+- `pacbio_library` — maps `pacbio_library_tube_id` to a barcode (e.g. `bc2032`)
+
+**Query to check expected barcodes for a run:**
+
+```sql
+SELECT s.og_id, s.cell_id, p.barcode
+FROM sequencing s
+JOIN pacbio_library p ON s.pacbio_library_tube_id = p.pacbio_library_tube_id
+WHERE s.run_id = 'PACB_YYMMDD_XX'
+ORDER BY s.cell_id;
+```
+
+**Setting up on a new machine:**
+
+The database is hosted internally and accessible from amphitrite without any additional firewall rules. If running this script from a different machine, ensure that machine has network access to `146.118.120.134:5432`. The `psql` client must be installed:
+
+```bash
+# Ubuntu/Debian
+sudo apt install postgresql-client
+
+# Check it works
+PGPASSWORD=oceanomics psql -h 146.118.120.134 -p 5432 --user postgres -d oceanomics_genomes -c "SELECT 1;"
+```
 
 ### 5. Cron job
 
