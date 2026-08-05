@@ -1,5 +1,7 @@
 # Revio Backup Automation
 
+**Repository:** [OcOm_SOP_B140_PacBio_raw_data_management](https://github.com/LaurenHuet/OcOm_SOP_B140_PacBio_raw_data_management)
+
 Automated nightly backup of PacBio Revio sequencing runs from the NAS (`/data/revio`) to AWS S3 at Pawsey.
 
 ## Overview

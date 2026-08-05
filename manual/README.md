@@ -1,5 +1,7 @@
 # Manual Backup SOP — PacBio Revio Data
 
+**Repository:** [OcOm_SOP_B140_PacBio_raw_data_management](https://github.com/LaurenHuet/OcOm_SOP_B140_PacBio_raw_data_management)
+
 This folder contains individual scripts for manually managing Revio data backups. Use these when you need to check, trigger, or verify a backup outside of the automated nightly cron job.
 
 For the automated pipeline, see [../automated/](../automated/).
@@ -13,7 +15,7 @@ For the automated pipeline, see [../automated/](../automated/).
 | `rclone` configured with `s3` remote | `~/.config/rclone/rclone.conf` |
 | AWS credentials | `~/.aws/credentials` |
 | PostgreSQL client (`psql`) | `sudo apt install postgresql-client` |
-| Database config file | `~/postgresql_details/oceanomics.cfg` — see [automated/README.md §4](../automated/README.md) for setup instructions |
+| Database config file | `~/postgresql_details/oceanomics.cfg` — see lab archives entry page for setup instructions |
 | Asana token (optional, for notifications) | `~/asana_token.config` |
 
 Scripts 01–04 run on **amphitrite**. The BAM staging and renaming step (§ below) runs on **Pawsey**.
