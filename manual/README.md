@@ -57,7 +57,7 @@ What it does:
 
 If the run was previously backed up partially, the script removes it from `synced_runs.txt` automatically before re-syncing.
 
-> **Note:** This runs in the foreground. For large runs (400+ GiB) use `nohup` or run inside tmux so it survives if you log off:
+> **Note:** This runs in the foreground. For large runs (400+ GiB) run inside tmux so it survives if you log off:
 > ```bash
 > tmux new -s backup
 > bash 02_sync_run.sh PACB_YYMMDD_XX
@@ -136,7 +136,7 @@ Once a run is backed up to `s3:ocom-oceangenomes/pacbio/`, the BAM files still c
 2. **Staged to scratch** on Pawsey for analysis
 3. **Backed up to `pacbio-sra/`** — organised by OG under `s3:ocom-oceangenomes/pacbio-sra/<OG>/hifi/`
 
-This is handled by the **`hifi_backup_yield`** repo at `/home/lhuet/hifi_backup_yield/` on amphitrite (clone to Pawsey to run).
+This is handled by the **`hifi_backup_yield`** repo at `https://github.com/Minderoo-OceanOmics-Centre-UWA/hifi_backup_yield.git` on oceanomics github (clone to Pawsey to run).
 
 ### What it does
 
@@ -182,8 +182,8 @@ This submits one SLURM job per BAM file, plus a final yield-push job that runs a
 
 ```bash
 squeue -u $USER
-# check individual job logs
-ls /scratch/pawsey0964/lhuet/logs/
+# check individual job logs — path is set by LOG_DIR in config.py (default: $SCRATCH_BASE/logs)
+ls /scratch/pawsey0964/$USER/logs/
 ```
 
 ### Yield CSV
@@ -222,7 +222,7 @@ s3://ocom-oceangenomes/
 ├── pacbio-rna/                          ← Kinnex RNA runs (same structure)
 │   └── PACB_YYMMDD_XX/
 │       └── ...
-└── pacbio-sra/                          ← renamed by OG, staged via hifi_backup_yield
+└── pacbio-sra/                          ← renamed by OG (populated by hifi_backup_yield repo)
     └── OG2166/
         └── hifi/
             └── OG2166_m84154_XXXXXX_s1.hifi_reads.bc2082.bam
