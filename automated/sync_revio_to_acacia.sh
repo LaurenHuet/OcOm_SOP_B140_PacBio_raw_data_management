@@ -33,8 +33,12 @@ if [[ ! -f "$DB_CONFIG" ]]; then
     echo "$(date): ERROR — database config not found at $DB_CONFIG, exiting" | tee -a "$LOG_DIR/cron.log"
     exit 1
 fi
-# shellcheck source=/dev/null
-source "$DB_CONFIG"
+_cfg() { grep "^${1}" "$DB_CONFIG" | sed 's/.*= *//'; }
+PG_HOST=$(  _cfg host)
+PG_PORT=$(  _cfg port)
+PG_DB=$(    _cfg dbname)
+PG_USER=$(  _cfg user)
+PG_PASS=$(  _cfg password)
 
 # Bail out if the NAS isn't mounted — prevents rclone from seeing an empty dir
 # and thinking there's nothing to sync (or worse, syncing nothing over something)

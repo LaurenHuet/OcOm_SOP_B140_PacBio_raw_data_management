@@ -1,6 +1,6 @@
 # Revio Backup Automation
 
-Automated nightly backup of PacBio Revio sequencing runs from the NAS (`/data/revio`) to Acacia S3 at Pawsey.
+Automated nightly backup of PacBio Revio sequencing runs from the NAS (`/data/revio`) to AWS S3 at Pawsey.
 
 ## Overview
 
@@ -36,21 +36,6 @@ AWS credentials are stored in `~/.aws/credentials`. To update:
 code ~/.aws/credentials # edit directly with your personal credentials
 ```
 
-Region: `ap-southeast-2`
-
-
-
-
-
-rclone
-
-rclone is already configured on amphitrite. To verify:
-
-```bash
-rclone listremotes
-# should show: s3:
-```
-
 ### 2. rclone
 
 rclone is already configured on amphitrite. Ensure your AWS credentials are configured 
@@ -76,27 +61,42 @@ To generate a token: Asana → Profile → My Settings → Apps → Personal Acc
 
 The script queries a PostgreSQL database to verify that a run is complete before backing it up. It fetches the expected barcodes for a run ID and checks that every one has a `.hifi_reads.bcXXXX.bam.pbi` index file on the NAS. If any barcodes are missing, the run is skipped until the next cron cycle.
 
-Connection details are read from a config file — **you must create this before running any scripts:**
+Connection details are read from `~/postgresql_details/oceanomics.cfg` — **create this file before running any scripts.** See the lab archives for the current host and password.
+
+**If using VS Code:**
 
 ```bash
-mkdir -p ~/postgresql_details
-cat > ~/postgresql_details/oceanomics.cfg << 'EOF'
-PG_HOST=<host>
-PG_PORT=5432
-PG_DB=oceanomics_genomes
-PG_USER=postgres
-PG_PASS=<password>
-EOF
-chmod 600 ~/postgresql_details/oceanomics.cfg
+mkdir ~/postgresql_details
+code ~/postgresql_details/oceanomics.cfg
 ```
 
-Contact the OceanGenomes database administrator for the current host and password.
+**If using nano:**
+
+```bash
+mkdir ~/postgresql_details
+nano ~/postgresql_details/oceanomics.cfg
+```
+
+Paste the following into the file (fill in host and password from lab archives), then save (`Ctrl+S`, or `Ctrl+X` → Y in nano):
+
+```ini
+[postgres]
+dbname = oceanomics_genomes
+user = postgres
+password = <see lab archives>
+host = <see lab archives>
+port = 5432
+```
+
+```bash
+chmod 600 ~/postgresql_details/oceanomics.cfg
+```
 
 **Test the connection once the config is in place:**
 
 ```bash
-source ~/postgresql_details/oceanomics.cfg
-PGPASSWORD="$PG_PASS" psql -h "$PG_HOST" -p "$PG_PORT" --user "$PG_USER" -d "$PG_DB" -c "SELECT 1;"
+cfg() { grep "^${1}" ~/postgresql_details/oceanomics.cfg | sed 's/.*= *//'; }
+PGPASSWORD="$(cfg password)" psql -h "$(cfg host)" -p "$(cfg port)" --user "$(cfg user)" -d "$(cfg dbname)" -c "SELECT 1;"
 ```
 
 **Installing the PostgreSQL client (if not already present):**
@@ -147,6 +147,11 @@ The entry should be:
    - On success: writes a `backup_audit.txt` file and uploads it to the S3 run folder, adds the run to `synced_runs.txt`, and creates an Asana task
 
 ## Manual sync
+
+### 5. Renaming bam files and backing up SRA data
+
+This is handeled in the ref_genomes_automation pipline and is not part of the data managment here. However there are scripts to run this manually in the manual section of this repo.
+
 
 To manually trigger a sync (e.g. after fixing a problem run):
 
@@ -217,10 +222,3 @@ diff <(ls /data/revio/PACB_*/ -d | xargs -n1 basename | sort) \
 **Run not in database**
 - The script will log `not found in database, skipping` and skip the run.
 - Add the run to the OceanGenomes database (`sequencing` + `pacbio_library` tables) then re-run.
-
-## Handover notes
-
-- The NAS (`//130.95.189.2/oceangenomes`) is mounted at `/media/oceangenomes` and symlinked to `/data/revio`.
-- rclone uses the `s3` remote pointing to Acacia (Pawsey). Credentials are in `~/.aws/credentials` and `~/.config/rclone/rclone.conf`.
-- The Revio instrument runs SMRTLink software which transfers data to the NAS automatically after each SMRT cell completes. A full run (2 plates × 4 wells = 8 SMRT cells) typically takes 2–3 days.
-- Runs are named `PACB_YYMMDD_INITIALS` (e.g. `PACB_260414_AMD`).

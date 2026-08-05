@@ -24,8 +24,12 @@ if [[ ! -f "$DB_CONFIG" ]]; then
     echo "See the README for setup instructions."
     exit 1
 fi
-# shellcheck source=/dev/null
-source "$DB_CONFIG"
+_cfg() { grep "^${1}" "$DB_CONFIG" | sed 's/.*= *//'; }
+PG_HOST=$(  _cfg host)
+PG_PORT=$(  _cfg port)
+PG_DB=$(    _cfg dbname)
+PG_USER=$(  _cfg user)
+PG_PASS=$(  _cfg password)
 
 echo "=== Run: $RUN_ID ==="
 echo ""
